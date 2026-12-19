@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rx Co-Pilot — Pharmacy Counter Assistant</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tesseract.js OCR CDN (100% client-side, free, no API key) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            ios: {
+              bg: '#000000',
+              card: '#1C1C1E',
+              elevated: '#2C2C2E',
+              separator: '#38383A',
+              label: '#FFFFFF',
+              secondary: '#98989D',
+              blue: '#0A84FF',
+              green: '#30D158',
+              amber: '#FFD60A',
+              red: '#FF453A',
+              purple: '#BF5AF2',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #000000;
+      color: #FFFFFF;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .ios-divider > * + * {
+      border-top: 1px solid #38383A;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes sheetUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-sheet {
+      animation: sheetUp 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade {
+      animation: fadeIn 0.2s ease-out;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1C1C1E; }
+    ::-webkit-scrollbar-thumb { background: #38383A; border-radius: 999px; }
+    /* Barcode CSS pattern for Show Pharmacist card */
+    .barcode-lines {
+      background-image: repeating-linear-gradient(
+        90deg,
+        #000 0px, #000 3px,
+        #fff 3px, #fff 5px,
+        #000 5px, #000 6px,
+        #fff 6px, #fff 9px,
+        #000 9px, #000 13px,
+        #fff 13px, #fff 15px,
+        #000 15px, #000 17px,
+        #fff 17px, #fff 20px
+      );
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-ios-bg text-white flex flex-col">
+
+  <!-- ======================== STICKY HEADER ======================== -->
+  <header class="sticky top-0 z-40 bg-ios-bg/85 backdrop-blur-md border-b border-ios-separator/80">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <button id="brandHomeBtn" type="button" class="flex items-center gap-2.5 text-left active:opacity-80 transition">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-ios-blue to-ios-green flex items-center justify-center shadow-lg shadow-ios-blue/20 shrink-0">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 21l5.25-11.25L21 21m-9-3h7.5M3 5.621a48.474 48.474 0 016-.371m0 0c1.12 0 2.233.038 3.334.114M9 5.25V3m3.334 2.364C11.176 10.658 7.69 15.08 3 17.502m9.334-12.138c.896.061 1.785.147 2.666.257m-4.589 8.495a18.023 18.023 0 01-3.827-5.802" />
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <span class="font-bold text-[15px] tracking-tight text-white block">Rx Co-Pilot</span>
+          <span class="text-[10px] text-ios-secondary block -mt-0.5">Free • openFDA • Client-Side</span>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <!-- Medicine Cabinet Button -->
+        <button id="headerCabinetBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-ios-card border border-ios-separator hover:bg-ios-elevated active:scale-95 transition text-xs font-semibold text-white">
+          <svg class="w-3.5 h-3.5 text-ios-green" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+          <span>Cabinet</span>
+          <span id="headerCabinetCount" class="ml-0.5 px-1.5 py-0.2 bg-ios-blue text-white rounded-full text-[10px] font-bold tabular-nums">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================== MAIN CONTENT ======================== -->
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 pt-4 pb-24">
+
+    <!-- GLOBAL INTERACTION WARNING (if cabinet has conflict) -->
+    <div id="globalInteractionBanner" class="hidden mb-4 rounded-xl bg-ios-red/15 border border-ios-red/40 p-3.5 flex items-start gap-3 animate-fade">
+      <div class="w-8 h-8 rounded-full bg-ios-red/25 text-ios-red flex items-center justify-center shrink-0 mt-0.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-bold text-ios-red uppercase tracking-wider">Multi-Bottle Interaction Alert</p>
+        <p id="globalInteractionText" class="text-xs text-white/90 mt-0.5 leading-relaxed"></p>
+      </div>
+    </div>
+
+    <!-- ======================== TAB 1: SCAN VIEW ======================== -->
+    <section id="tabScan" class="space-y-4">
+
+      <!-- Scan Upload Screen -->
+      <div id="scanHomePanel" class="space-y-4 animate-fade">
+        <div class="px-1">
+          <h1 class="text-2xl font-extrabold tracking-tight text-white">Scan Your Pill Bottle</h1>
+          <p class="text-sm text-ios-secondary mt-1">Instant brand-to-generic savings, openFDA safety summaries, and interaction checks right at the pharmacy counter.</p>
+        </div>
+
+        <!-- Insurance Plan Selector -->
+        <div class="bg-ios-card rounded-2xl border border-ios-separator p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label for="insuranceSelect" class="text-xs font-semibold uppercase tracking-wider text-ios-secondary">Your Insurance Plan</label>
+            <span class="text-[11px] text-ios-green font-medium">Updates prices live</span>
+          </div>
+          <select id="insuranceSelect" class="w-full bg-ios-elevated border border-ios-separator rounded-xl px-3.5 py-2.5 text-sm text-white font-medium focus:outline-none focus:ring-2 focus:ring-ios-blue">
+            <option value="ppo">2026 Blue Cross Premier PPO Silver ($25–$65 copay)</option>
+            <option value="hdhp">High-Deductible Health Plan (HDHP — $45–$180)</option>
+            <option value="medicare">Medicare Part D ($15–$47 copay)</option>
+            <option value="cash">Cash Only / No Insurance</option>
+            <option value="custom">Custom Copay Amount…</option>
+          </select>
+          <div id="customCopayWrap" class="hidden pt-1 flex items-center gap-2">
+            <span class="text-xs text-ios-secondary whitespace-nowrap">Your Copay ($):</span>
+            <input id="customCopayInput" type="number" min="0" max="2000" value="40" class="w-28 bg-ios-elevated border border-ios-separator rounded-lg px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+        </div>
+
+        <!-- Drag & Drop / Camera Scanner Card -->
+        <div id="dropZone" class="relative bg-ios-card rounded-2xl border-2 border-dashed border-ios-separator hover:border-ios-blue transition p-6 text-center cursor-pointer group">
+          <input id="fileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          <div class="flex flex-col items-center gap-3">
+            <div class="w-14 h-14 rounded-2xl bg-ios-blue/15 text-ios-blue flex items-center justify-center group-hover:scale-105 transition">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </div>
+            <div>
+              <p class="text-[15px] font-semibold text-white">Tap to scan bottle or upload photo</p>
+              <p class="text-xs text-ios-secondary mt-1">Drag &amp; drop supported • Works with JPG, PNG, WebP</p>
+            </div>
+            <button id="choosePhotoBtn" type="button" class="mt-1 px-5 py-2.5 rounded-xl bg-ios-blue text-white text-sm font-semibold hover:brightness-110 active:scale-95 transition shadow-lg shadow-ios-blue/25">
+              Choose Photo / Open Camera
+            </button>
+          </div>
+        </div>
+
+        <!-- OCR Preview & Progress Box -->
+        <div id="ocrProgressBox" class="hidden bg-ios-card rounded-2xl border border-ios-separator p-4 space-y-3 animate-fade">
+          <div class="flex items-center gap-3">
+            <img id="ocrPreviewImg" src="" alt="Scanned pill bottle preview" class="w-16 h-16 rounded-xl object-cover border border-ios-separator shrink-0 bg-ios-elevated" />
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p id="ocrStatusLabel" class="text-sm font-semibold text-white truncate">Preparing OCR scanner…</p>
+                <span id="ocrPercentLabel" class="text-xs font-mono font-semibold text-ios-blue tabular-nums">0%</span>
+              </div>
+              <div class="w-full h-2 bg-ios-elevated rounded-full overflow-hidden mt-2">
+                <div id="ocrProgressBar" class="h-full bg-ios-blue rounded-full transition-all duration-150" style="width: 0%;"></div>
+              </div>
+              <p class="text-[11px] text-ios-secondary mt-1.5">Enhancing grayscale contrast for accurate label text reading…</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- OCR Not Found Banner -->
+        <div id="ocrErrorBox" class="hidden bg-ios-amber/10 border border-ios-amber/30 rounded-2xl p-4 text-sm text-ios-amber animate-fade">
+          <p class="font-semibold">Couldn't clearly match a medication name.</p>
+          <p class="text-xs text-white/80 mt-1">Try a brighter photo with straight-on text, or tap one of the quick-demo presets below.</p>
+          <p id="ocrRawTextPreview" class="text-[11px] font-mono text-ios-secondary mt-2 break-words"></p>
+        </div>
+
+        <!-- Quick-Demo Preset Buttons -->
+        <div class="bg-ios-card rounded-2xl border border-ios-separator p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-ios-secondary">Quick-Demo Presets</span>
+            <span class="text-[11px] text-ios-blue font-medium">No photo needed</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-preset="lipitor" class="preset-btn text-left p-3 rounded-xl bg-ios-elevated/70 border border-ios-separator hover:border-ios-blue active:scale-98 transition">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-sm font-bold text-white">Lipitor 20mg</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-ios-amber/20 text-ios-amber">Brand</span>
+              </div>
+              <p class="text-[11px] text-ios-secondary mt-0.5">Save ~$268/mo → Atorvastatin</p>
+            </button>
+            <button type="button" data-preset="norvasc" class="preset-btn text-left p-3 rounded-xl bg-ios-elevated/70 border border-ios-separator hover:border-ios-blue active:scale-98 transition">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-sm font-bold text-white">Norvasc 5mg</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-ios-amber/20 text-ios-amber">Brand</span>
+              </div>
+              <p class="text-[11px] text-ios-secondary mt-0.5">Save ~$142/mo → Amlodipine</p>
+            </button>
+            <button type="button" data-preset="amlodipine" class="preset-btn text-left p-3 rounded-xl bg-ios-elevated/70 border border-ios-separator hover:border-ios-blue active:scale-98 transition">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-sm font-bold text-white">Amlodipine 5mg</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-ios-blue/20 text-ios-blue">Generic</span>
+              </div>
+              <p class="text-[11px] text-ios-secondary mt-0.5">BP med • Pairs w/ Naproxen alert</p>
+            </button>
+            <button type="button" data-preset="naproxen" class="preset-btn text-left p-3 rounded-xl bg-ios-elevated/70 border border-ios-separator hover:border-ios-blue active:scale-98 transition">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-sm font-bold text-white">Naproxen 500mg</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-ios-blue/20 text-ios-blue">Generic</span>
+              </div>
+              <p class="text-[11px] text-ios-secondary mt-0.5">NSAID • Tests interaction alert</p>
+            </button>
+          </div>
+        </div>
+
+        <!-- Privacy Note -->
+        <p class="text-center text-[11px] text-ios-secondary px-4">
+          100% client-side privacy: images are processed inside your browser via Tesseract.js and never uploaded to any server.
+        </p>
+      </div>
+
+      <!-- ======================== RESULTS VIEW ======================== -->
+      <div id="resultsPanel" class="hidden space-y-4 animate-fade">
+        <!-- Back & Scan Another Bar -->
+        <div class="flex items-center justify-between gap-2">
+          <button id="backToScanBtn" type="button" class="inline-flex items-center gap-1 text-ios-blue text-sm font-semibold active:opacity-75 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+            Scan
+          </button>
+          <button id="scanAnotherBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-ios-card border border-ios-separator text-xs font-semibold text-ios-blue hover:bg-ios-elevated active:scale-95 transition">
+            + Scan Another Bottle
+          </button>
+        </div>
+
+        <!-- Drug Header Card -->
+        <div class="px-1">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="resBadgeType" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ios-amber/20 text-ios-amber">Brand</span>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ios-green/15 text-ios-green">
+                <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
+                openFDA Verified
+              </span>
+              <span id="resInCabinetBadge" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ios-green/20 text-ios-green border border-ios-green/30">
+                ✓ In Your Cabinet
+              </span>
+            </div>
+            <!-- 1-Tap Read Aloud Button -->
+            <button id="readAloudBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ios-card border border-ios-separator text-xs font-semibold text-ios-blue hover:bg-ios-elevated active:scale-95 transition">
+              <svg id="readAloudIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              </svg>
+              <span id="readAloudText">Read Aloud</span>
+            </button>
+          </div>
+          <h2 id="resDrugName" class="text-[28px] leading-tight font-extrabold tracking-tight text-white">Lipitor</h2>
+          <p id="resDrugMeta" class="text-sm text-ios-secondary font-mono mt-0.5">20 mg • Tablet • Generic: atorvastatin</p>
+        </div>
+
+        <!-- Feature 5: Add to Medicine Cabinet Prompt Card -->
+        <div id="addToCabinetPrompt" class="rounded-2xl bg-ios-card border border-ios-blue/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-ios-blue/20 text-ios-blue flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />
+              </svg>
+            </div>
+            <div>
+              <p class="text-[15px] font-semibold text-white">Add <span id="promptDrugName">this medication</span> to your Medicine Cabinet?</p>
+              <p class="text-xs text-ios-secondary mt-0.5">Save it locally to track drug interactions and combined annual savings.</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="promptDismissCabinetBtn" type="button" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-ios-elevated border border-ios-separator text-xs font-semibold text-ios-secondary hover:text-white active:scale-95 transition">
+              Not now
+            </button>
+            <button id="promptAddCabinetBtn" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-ios-blue text-white text-xs font-semibold hover:brightness-110 active:scale-95 transition">
+              + Add to Cabinet
+            </button>
+          </div>
+        </div>
+
+        <!-- Interaction Warning Specific to This Drug -->
+        <div id="resultInteractionBanner" class="hidden rounded-2xl bg-ios-red/15 border border-ios-red/40 p-4 flex items-start gap-3">
+          <div class="w-8 h-8 rounded-full bg-ios-red/25 text-ios-red flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <div>
+            <p class="text-xs font-bold text-ios-red uppercase tracking-wider">Interaction Alert with Your Cabinet</p>
+            <p id="resultInteractionText" class="text-xs text-white/90 mt-0.5 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Cash Beats Insurance / Brand Switch Banner -->
+        <div id="cashBeatsBanner" class="rounded-2xl bg-ios-green/15 border border-ios-green/35 p-4 flex items-start gap-3">
+          <div id="bannerIconWrap" class="w-8 h-8 rounded-full bg-ios-green/25 text-ios-green flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+            </svg>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p id="cashBeatsTitle" class="text-sm font-bold text-ios-green">Switch to Generic &amp; Skip Insurance</p>
+            <p id="cashBeatsDesc" class="text-xs text-white/90 mt-0.5 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Estimated 30-Day Price Breakdown -->
+        <div class="space-y-1.5">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-ios-secondary px-1">Estimated 30-Day Price Breakdown</p>
+          <div class="bg-ios-card rounded-2xl border border-ios-separator overflow-hidden ios-divider">
+            <div class="flex items-center justify-between px-4 py-3">
+              <span class="text-sm text-white">Retail Brand Price</span>
+              <span id="priceRetail" class="font-mono text-sm text-ios-secondary line-through tabular-nums">$280.00</span>
+            </div>
+            <div class="flex items-center justify-between px-4 py-3">
+              <span id="priceInsLabel" class="text-sm text-white">2026 Blue Cross Premier PPO Silver</span>
+              <span id="priceIns" class="font-mono text-sm text-white tabular-nums">$55.00</span>
+            </div>
+            <div class="flex items-center justify-between px-4 py-3">
+              <span class="text-sm text-white">Generic Cash Price</span>
+              <span id="priceCash" class="font-mono text-sm font-bold text-ios-green tabular-nums">$12.00</span>
+            </div>
+            <div class="flex items-center justify-between px-4 py-3 bg-ios-green/5">
+              <span class="text-sm font-semibold text-white">Potential Monthly Savings</span>
+              <span id="priceMonthlySavings" class="font-mono text-sm font-bold text-ios-green tabular-nums">$268.00</span>
+            </div>
+            <div class="flex items-center justify-between px-4 py-2.5 bg-ios-elevated/40">
+              <span class="text-xs font-medium text-ios-secondary">Estimated Annual Savings</span>
+              <span id="priceAnnualSavings" class="font-mono text-xs font-bold text-ios-green tabular-nums">$3,216 / yr</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pharmacy Price Comparison -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between px-1">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-ios-secondary">Prices Vary by Pharmacy (Est.)</p>
+            <p class="text-[11px] text-ios-secondary">Generic 30-day</p>
+          </div>
+          <div id="pharmacyList" class="bg-ios-card rounded-2xl border border-ios-separator overflow-hidden ios-divider"></div>
+        </div>
+
+        <!-- Action Buttons: Show Pharmacist & Message Doctor -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button id="openPharmacistBtn" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-white text-black font-bold text-sm flex items-center justify-center gap-2 hover:bg-neutral-100 active:scale-95 transition shadow-lg">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2" />
+            </svg>
+            Show Pharmacist Card
+          </button>
+          <button id="openDoctorBtn" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-ios-blue text-white font-bold text-sm flex items-center justify-center gap-2 hover:brightness-110 active:scale-95 transition shadow-lg shadow-ios-blue/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+            </svg>
+            Message Doctor Script
+          </button>
+        </div>
+
+        <!-- Live openFDA Plain-English Summary -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between px-1">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-ios-secondary">Plain-English openFDA Summary</p>
+            <span id="fdaSourceBadge" class="text-[10px] font-medium text-ios-green">Fetching live…</span>
+          </div>
+          <div class="bg-ios-card rounded-2xl border border-ios-separator overflow-hidden ios-divider">
+            <div class="p-4">
+              <p class="text-xs font-bold uppercase tracking-wider text-ios-blue mb-1">Purpose</p>
+              <p id="fdaPurpose" class="text-sm text-white/90 leading-relaxed">Loading…</p>
+            </div>
+            <div class="p-4">
+              <p class="text-xs font-bold uppercase tracking-wider text-ios-green mb-1">How to Take</p>
+              <p id="fdaHowToTake" class="text-sm text-white/90 leading-relaxed">Loading…</p>
+            </div>
+            <div class="p-4">
+              <p class="text-xs font-bold uppercase tracking-wider text-ios-amber mb-1">Key Warnings</p>
+              <p id="fdaWarnings" class="text-sm text-white/90 leading-relaxed">Loading…</p>
+            </div>
+          </div>
+          <p class="text-[10px] text-ios-secondary px-1">Educational summary sourced from FDA labeling (openFDA). Always confirm dosing and substitutions with your pharmacist or prescriber.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== TAB 2: SCHEDULE VIEW ======================== -->
+    <section id="tabSchedule" class="hidden space-y-4 animate-fade">
+      <div class="flex items-center justify-between px-1">
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight text-white">Daily Schedule</h1>
+          <p class="text-sm text-ios-secondary mt-0.5">Track your daily doses locally on this device.</p>
+        </div>
+        <button id="openAddScheduleBtn" type="button" class="px-3.5 py-2 rounded-xl bg-ios-blue text-white text-xs font-semibold hover:brightness-110 active:scale-95 transition">
+          + Add Dose
+        </button>
+      </div>
+
+      <div id="scheduleList" class="bg-ios-card rounded-2xl border border-ios-separator overflow-hidden ios-divider"></div>
+
+      <!-- Inline Add Dose Form -->
+      <div id="addScheduleForm" class="hidden bg-ios-card rounded-2xl border border-ios-blue/40 p-4 space-y-3 animate-fade">
+        <p class="text-sm font-bold text-white">New Medication Reminder</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="schedMedName" type="text" placeholder="Medication (e.g., Amlodipine 5mg)" class="bg-ios-elevated border border-ios-separator rounded-xl px-3 py-2 text-sm text-white placeholder-ios-secondary focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          <input id="schedTime" type="time" value="08:00" class="bg-ios-elevated border border-ios-separator rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+        </div>
+        <input id="schedNotes" type="text" placeholder="Notes (e.g., Take with water)" class="w-full bg-ios-elevated border border-ios-separator rounded-xl px-3 py-2 text-sm text-white placeholder-ios-secondary focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+        <div class="flex items-center justify-end gap-2">
+          <button id="cancelScheduleBtn" type="button" class="px-3.5 py-2 rounded-xl bg-ios-elevated text-xs font-semibold text-ios-secondary hover:text-white">Cancel</button>
+          <button id="saveScheduleBtn" type="button" class="px-4 py-2 rounded-xl bg-ios-green text-black text-xs font-bold hover:brightness-110">Save Dose</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== TAB 3: MEDICAL ID VIEW ======================== -->
+    <section id="tabMedicalId" class="hidden space-y-4 animate-fade">
+      <div class="px-1">
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Medical ID</h1>
+        <p class="text-sm text-ios-secondary mt-0.5">Quick-access card for emergencies and pharmacy visits.</p>
+      </div>
+
+      <div class="bg-ios-card rounded-2xl border border-ios-separator overflow-hidden">
+        <div class="bg-gradient-to-r from-ios-red/25 to-ios-red/5 px-5 py-4 border-b border-ios-separator flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-ios-red/25 text-ios-red flex items-center justify-center font-extrabold text-lg">
+              +
+            </div>
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-ios-red">Emergency Card</p>
+              <p id="medIdNamePreview" class="text-lg font-bold text-white">Alex Rivera</p>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-ios-bg border border-ios-separator text-xs font-mono font-bold text-ios-red">O+</span>
+        </div>
+
+        <div class="p-5 space-y-3">
+          <div>
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-ios-secondary">Full Name</label>
+            <input id="medIdName" type="text" value="Alex Rivera" class="mt-1 w-full bg-ios-elevated border border-ios-separator rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-ios-secondary">Allergies</label>
+              <input id="medIdAllergies" type="text" value="Penicillin" class="mt-1 w-full bg-ios-elevated border border-ios-separator rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-ios-secondary">Emergency Contact</label>
+              <input id="medIdContact" type="text" value="(555) 234-5678" class="mt-1 w-full bg-ios-elevated border border-ios-separator rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-ios-secondary">Current Medications (Auto-synced from Cabinet)</label>
+            <div id="medIdCabinetSync" class="mt-1 bg-ios-bg border border-ios-separator rounded-xl p-3 text-xs text-ios-secondary min-h-[48px]">
+              No medications saved in cabinet yet.
+            </div>
+          </div>
+          <button id="saveMedIdBtn" type="button" class="w-full py-2.5 rounded-xl bg-ios-blue text-white text-sm font-semibold hover:brightness-110 active:scale-95 transition">
+            Save Medical ID Locally
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================== BOTTOM TAB BAR ======================== -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-ios-card/90 backdrop-blur-md border-t border-ios-separator">
+    <div class="max-w-2xl mx-auto px-6 h-16 grid grid-cols-3">
+      <button type="button" data-tab="tabScan" class="nav-tab flex flex-col items-center justify-center gap-0.5 text-ios-blue">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px] font-semibold">Scan</span>
+      </button>
+      <button type="button" data-tab="tabSchedule" class="nav-tab flex flex-col items-center justify-center gap-0.5 text-ios-secondary hover:text-white">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span class="text-[11px] font-semibold">Schedule</span>
+      </button>
+      <button type="button" data-tab="tabMedicalId" class="nav-tab flex flex-col items-center justify-center gap-0.5 text-ios-secondary hover:text-white">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0" />
+        </svg>
+        <span class="text-[11px] font-semibold">Medical ID</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ======================== MEDICINE CABINET DRAWER ======================== -->
+  <div id="cabinetModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-ios-card w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-ios-separator overflow-hidden animate-sheet">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-ios-separator">
+        <div>
+          <h3 class="text-lg font-bold text-white">Medicine Cabinet (<span id="cabinetModalCount">0</span>)</h3>
+          <p class="text-xs text-ios-secondary">Saved locally on this device • Zero login required</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="clearCabinetBtn" type="button" class="text-xs font-semibold text-ios-red hover:opacity-80">Clear All</button>
+          <button id="closeCabinetModalBtn" type="button" class="text-ios-blue text-sm font-bold">Done</button>
+        </div>
+      </div>
+
+      <div class="p-4 space-y-3 overflow-y-auto flex-1">
+        <div id="cabinetModalInteractionBanner" class="hidden rounded-xl bg-ios-red/15 border border-ios-red/40 p-3.5 flex items-start gap-3">
+          <div class="w-7 h-7 rounded-full bg-ios-red/25 text-ios-red flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <div>
+            <p class="text-xs font-bold text-ios-red uppercase tracking-wider">Interaction Alert</p>
+            <p id="cabinetModalInteractionText" class="text-xs text-white/90 mt-0.5 leading-relaxed"></p>
+          </div>
+        </div>
+        <div id="cabinetModalList" class="bg-ios-bg rounded-2xl border border-ios-separator overflow-hidden ios-divider"></div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-ios-separator bg-ios-elevated/40 flex items-center justify-between">
+        <span class="text-xs font-semibold text-ios-secondary uppercase tracking-wider">Combined Est. Annual Savings</span>
+        <span id="cabinetModalAnnualSavings" class="font-mono text-[15px] font-bold text-ios-green tabular-nums">$0 / yr</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== SHOW PHARMACIST CARD MODAL ======================== -->
+  <div id="pharmacistModal" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+    <div class="bg-white text-black w-full max-w-md rounded-3xl overflow-hidden shadow-2xl animate-sheet">
+      <div class="bg-black text-white px-5 py-3.5 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-widest">Show Pharmacist Counter Card</span>
+        <button id="closePharmacistBtn" type="button" class="text-xs font-bold px-3 py-1 rounded-full bg-white/15 hover:bg-white/25">Close</button>
+      </div>
+      <div class="p-6 space-y-5">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-neutral-500">Patient Request</p>
+          <p id="pharmRequestText" class="text-2xl font-extrabold leading-snug mt-1 text-black">
+            Please check the cash price for generic atorvastatin 20 mg instead of brand Lipitor.
+          </p>
+        </div>
+
+        <div class="border-t border-b border-neutral-200 py-4 grid grid-cols-2 gap-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase text-neutral-500">Generic Name</p>
+            <p id="pharmGeneric" class="text-base font-bold text-black mt-0.5">atorvastatin</p>
+          </div>
+          <div>
+            <p class="text-[11px] font-bold uppercase text-neutral-500">Target Cash Price</p>
+            <p id="pharmPrice" class="text-base font-mono font-bold text-emerald-700 mt-0.5">~$12.00 / 30d</p>
+          </div>
+          <div>
+            <p class="text-[11px] font-bold uppercase text-neutral-500">Ref NDC (Sample)</p>
+            <p id="pharmNdc" class="text-sm font-mono font-semibold text-neutral-800 mt-0.5">0071-0155-23</p>
+          </div>
+          <div>
+            <p class="text-[11px] font-bold uppercase text-neutral-500">Form / Qty</p>
+            <p id="pharmQty" class="text-sm font-semibold text-neutral-800 mt-0.5">Tablet • 30 Supply</p>
+          </div>
+        </div>
+
+        <div class="text-center space-y-2">
+          <div class="barcode-lines h-14 w-full rounded-sm"></div>
+          <p id="pharmBarcodeText" class="font-mono text-xs tracking-widest text-neutral-600">RX-COPILOT-0071015523</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== MESSAGE DOCTOR SCRIPT MODAL ======================== -->
+  <div id="doctorModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-ios-card w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border border-ios-separator overflow-hidden animate-sheet">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-ios-separator">
+        <div>
+          <h3 class="text-lg font-bold text-white">Message Doctor Script</h3>
+          <p class="text-xs text-ios-secondary">Ready to paste into MyChart or patient portal</p>
+        </div>
+        <button id="closeDoctorBtn" type="button" class="text-ios-blue text-sm font-bold">Done</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <textarea id="doctorScriptText" rows="7" class="w-full bg-ios-bg border border-ios-separator rounded-2xl p-4 text-sm text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-ios-blue"></textarea>
+        <button id="copyDoctorScriptBtn" type="button" class="w-full py-3 rounded-xl bg-ios-blue text-white text-sm font-bold hover:brightness-110 active:scale-95 transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          Copy Message to Clipboard
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== TOAST NOTIFICATION ======================== -->
+  <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-ios-elevated border border-ios-separator text-xs font-semibold text-white shadow-2xl whitespace-nowrap animate-fade"></div>
+
+  <!-- ======================== APPLICATION JAVASCRIPT ======================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. BRAND-PRIORITIZED DRUG DICTIONARY
+    // Brand names are listed BEFORE generics so labels showing both match Brand!
+    // -------------------------------------------------------------------------
+    const DRUG_DICTIONARY = [
+      // --- BRAND NAMES (PRIORITIZED FIRST) ---
+      {
+        key: "lipitor",
+        name: "Lipitor",
+        generic: "atorvastatin",
+        type: "Brand",
+        defaultDosage: "20 mg",
+        form: "Tablet",
+        retailPrice: 280.00,
+        cashPrice: 12.00,
+        copays: { ppo: 55.00, hdhp: 165.00, medicare: 47.00, cash: 280.00 },
+        ndc: "0071-0155-23",
+        category: "statin",
+        fallback: {
+          purpose: "Helps lower 'bad' cholesterol (LDL) and fats in your blood while raising 'good' cholesterol (HDL) to reduce the risk of heart attack and stroke.",
+          howToTake: "Take once daily by mouth, with or without food, at the same time each day. Avoid drinking large amounts of grapefruit juice.",
+          warnings: "Report unexplained muscle pain, tenderness, or weakness to your doctor right away. Your doctor may check liver enzymes periodically."
+        }
+      },
+      {
+        key: "norvasc",
+        name: "Norvasc",
+        generic: "amlodipine",
+        type: "Brand",
+        defaultDosage: "5 mg",
+        form: "Tablet",
+        retailPrice: 150.00,
+        cashPrice: 8.00,
+        copays: { ppo: 45.00, hdhp: 120.00, medicare: 35.00, cash: 150.00 },
+        ndc: "0069-1530-66",
+        category: "bp",
+        fallback: {
+          purpose: "A calcium channel blocker used to treat high blood pressure (hypertension) and chest pain (angina) by relaxing blood vessels.",
+          howToTake: "Take once daily by mouth with or without food. Try to take it at the same time each day.",
+          warnings: "May cause mild ankle swelling, dizziness, or flushing. Stand up slowly from sitting or lying down."
+        }
+      },
+      {
+        key: "zoloft",
+        name: "Zoloft",
+        generic: "sertraline",
+        type: "Brand",
+        defaultDosage: "50 mg",
+        form: "Tablet",
+        retailPrice: 195.00,
+        cashPrice: 10.00,
+        copays: { ppo: 50.00, hdhp: 140.00, medicare: 42.00, cash: 195.00 },
+        ndc: "0049-4900-66",
+        category: "ssri",
+        fallback: {
+          purpose: "An SSRI antidepressant used to treat depression, panic attacks, anxiety, PTSD, and obsessive-compulsive disorder.",
+          howToTake: "Take once daily in the morning or evening, with or without food. Do not stop taking it suddenly without asking your doctor.",
+          warnings: "May take 4 to 6 weeks for full effect. Watch for unusual mood changes, drowsiness, or stomach upset."
+        }
+      },
+      {
+        key: "advil",
+        name: "Advil",
+        generic: "ibuprofen",
+        type: "Brand",
+        defaultDosage: "200 mg",
+        form: "Tablet",
+        retailPrice: 16.00,
+        cashPrice: 6.00,
+        copays: { ppo: 16.00, hdhp: 16.00, medicare: 16.00, cash: 16.00 },
+        ndc: "0573-0164-20",
+        category: "nsaid",
+        fallback: {
+          purpose: "An NSAID pain reliever and fever reducer used for headaches, muscle aches, toothaches, backaches, and minor arthritis pain.",
+          howToTake: "Take with food or milk to prevent stomach upset. Use the lowest effective dose for the shortest time needed.",
+          warnings: "May increase risk of stomach irritation or bleeding. Can reduce the effect of blood pressure medications if used regularly."
+        }
+      },
+      {
+        key: "motrin",
+        name: "Motrin",
+        generic: "ibuprofen",
+        type: "Brand",
+        defaultDosage: "200 mg",
+        form: "Tablet",
+        retailPrice: 15.00,
+        cashPrice: 6.00,
+        copays: { ppo: 15.00, hdhp: 15.00, medicare: 15.00, cash: 15.00 },
+        ndc: "50580-169-01",
+        category: "nsaid",
+        fallback: {
+          purpose: "An NSAID used to relieve minor aches, pains, inflammation, and fever.",
+          howToTake: "Take with a full glass of water and food or milk if stomach upset occurs.",
+          warnings: "Avoid combining with other NSAIDs. May interfere with certain blood pressure medicines."
+        }
+      },
+      {
+        key: "tylenol",
+        name: "Tylenol",
+        generic: "acetaminophen",
+        type: "Brand",
+        defaultDosage: "500 mg",
+        form: "Caplet",
+        retailPrice: 14.00,
+        cashPrice: 5.00,
+        copays: { ppo: 14.00, hdhp: 14.00, medicare: 14.00, cash: 14.00 },
+        ndc: "50580-449-01",
+        category: "analgesic",
+        fallback: {
+          purpose: "Temporarily relieves minor aches, pains, headaches, and reduces fever.",
+          howToTake: "Take as directed on the label. Do not take more than 4,000 mg in 24 hours from all sources.",
+          warnings: "Taking too much acetaminophen can cause severe liver damage. Avoid heavy alcohol use while taking this medicine."
+        }
+      },
+      {
+        key: "aleve",
+        name: "Aleve",
+        generic: "naproxen",
+        type: "Brand",
+        defaultDosage: "220 mg",
+        form: "Tablet",
+        retailPrice: 18.00,
+        cashPrice: 7.00,
+        copays: { ppo: 18.00, hdhp: 18.00, medicare: 18.00, cash: 18.00 },
+        ndc: "0280-6000-20",
+        category: "nsaid",
+        fallback: {
+          purpose: "A longer-acting NSAID used to temporarily relieve minor arthritis pain, muscle aches, backache, and fever.",
+          howToTake: "Take with a full glass of water and food. Effects can last up to 12 hours.",
+          warnings: "May cause stomach bleeding or increase blood pressure. Check with your pharmacist if taking blood pressure medications."
+        }
+      },
+      {
+        key: "tessalon",
+        name: "Tessalon",
+        generic: "benzonatate",
+        type: "Brand",
+        defaultDosage: "100 mg",
+        form: "Capsule",
+        retailPrice: 95.00,
+        cashPrice: 14.00,
+        copays: { ppo: 35.00, hdhp: 75.00, medicare: 28.00, cash: 95.00 },
+        ndc: "0069-0100-01",
+        category: "cough",
+        fallback: {
+          purpose: "A non-narcotic cough suppressant that numbs the stretch receptors in the lungs and airways to calm the cough reflex.",
+          howToTake: "Swallow capsules whole. NEVER chew, crush, suck, or dissolve the capsule in your mouth.",
+          warnings: "Chewing or breaking the capsule can cause sudden numbness of the mouth and throat, which may lead to choking."
+        }
+      },
+
+      // --- GENERIC EQUIVALENTS ---
+      {
+        key: "atorvastatin",
+        name: "Atorvastatin",
+        generic: "atorvastatin",
+        type: "Generic",
+        defaultDosage: "20 mg",
+        form: "Tablet",
+        retailPrice: 280.00,
+        cashPrice: 12.00,
+        copays: { ppo: 25.00, hdhp: 45.00, medicare: 15.00, cash: 12.00 },
+        ndc: "0071-0155-23",
+        category: "statin",
+        fallback: {
+          purpose: "Generic equivalent of Lipitor. Helps lower LDL cholesterol and reduce heart attack and stroke risk.",
+          howToTake: "Take once daily at the same time each day, with or without food.",
+          warnings: "Contact your doctor if you notice unexplained muscle pain or weakness."
+        }
+      },
+      {
+        key: "amlodipine",
+        name: "Amlodipine",
+        generic: "amlodipine",
+        type: "Generic",
+        defaultDosage: "5 mg",
+        form: "Tablet",
+        retailPrice: 150.00,
+        cashPrice: 8.00,
+        copays: { ppo: 25.00, hdhp: 40.00, medicare: 15.00, cash: 8.00 },
+        ndc: "0603-2109-02",
+        category: "bp",
+        fallback: {
+          purpose: "Generic equivalent of Norvasc. Relaxes blood vessels to lower blood pressure and prevent chest pain.",
+          howToTake: "Take once daily by mouth, with or without food.",
+          warnings: "May cause mild ankle swelling or dizziness. NSAIDs can reduce its blood pressure–lowering effect."
+        }
+      },
+      {
+        key: "sertraline",
+        name: "Sertraline",
+        generic: "sertraline",
+        type: "Generic",
+        defaultDosage: "50 mg",
+        form: "Tablet",
+        retailPrice: 195.00,
+        cashPrice: 10.00,
+        copays: { ppo: 25.00, hdhp: 45.00, medicare: 15.00, cash: 10.00 },
+        ndc: "0049-4900-66",
+        category: "ssri",
+        fallback: {
+          purpose: "Generic equivalent of Zoloft. Treats depression, anxiety, panic disorder, and OCD.",
+          howToTake: "Take once daily with or without food. Do not stop abruptly without medical advice.",
+          warnings: "May cause drowsiness or upset stomach when first starting."
+        }
+      },
+      {
+        key: "ibuprofen",
+        name: "Ibuprofen",
+        generic: "ibuprofen",
+        type: "Generic",
+        defaultDosage: "200 mg",
+        form: "Tablet",
+        retailPrice: 42.00,
+        cashPrice: 8.00,
+        copays: { ppo: 25.00, hdhp: 30.00, medicare: 15.00, cash: 8.00 },
+        ndc: "0573-0164-20",
+        category: "nsaid",
+        fallback: {
+          purpose: "Generic NSAID used to relieve pain, inflammation, and fever.",
+          howToTake: "Take with food or milk to help protect your stomach.",
+          warnings: "Can reduce the effectiveness of blood pressure medications and irritate the stomach lining."
+        }
+      },
+      {
+        key: "acetaminophen",
+        name: "Acetaminophen",
+        generic: "acetaminophen",
+        type: "Generic",
+        defaultDosage: "500 mg",
+        form: "Tablet",
+        retailPrice: 14.00,
+        cashPrice: 5.00,
+        copays: { ppo: 14.00, hdhp: 14.00, medicare: 14.00, cash: 5.00 },
+        ndc: "50580-449-01",
+        category: "analgesic",
+        fallback: {
+          purpose: "Relieves mild to moderate pain and lowers fever.",
+          howToTake: "Follow package directions; never exceed 4,000 mg in a 24-hour period.",
+          warnings: "Overdose can cause serious liver damage."
+        }
+      },
+      {
+        key: "benzonatate",
+        name: "Benzonatate",
+        generic: "benzonatate",
+        type: "Generic",
+        defaultDosage: "100 mg",
+        form: "Capsule",
+        retailPrice: 95.00,
+        cashPrice: 14.00,
+        copays: { ppo: 25.00, hdhp: 40.00, medicare: 15.00, cash: 14.00 },
+        ndc: "0069-0100-01",
+        category: "cough",
+        fallback: {
+          purpose: "Generic equivalent of Tessalon. Calms cough reflexes by numbing stretch receptors in the lungs.",
+          howToTake: "Swallow whole with water. Never chew or dissolve the capsule.",
+          warnings: "Chewing can cause rapid mouth/throat numbness and choking risk."
+        }
+      },
+      {
+        key: "naproxen",
+        name: "Naproxen",
+        generic: "naproxen",
+        type: "Generic",
+        defaultDosage: "500 mg",
+        form: "Tablet",
+        retailPrice: 68.00,
+        cashPrice: 9.00,
+        copays: { ppo: 25.00, hdhp: 40.00, medicare: 15.00, cash: 9.00 },
+        ndc: "0378-0225-01",
+        category: "nsaid",
+        fallback: {
+          purpose: "Prescription-strength NSAID used for arthritis pain, inflammation, and acute pain.",
+          howToTake: "Take with food and a full glass of water. Do not lie down for 10 minutes after taking.",
+          warnings: "May reduce the blood pressure–lowering effect of medications like Amlodipine or Lisinopril. Ask your pharmacist before combining."
+        }
+      },
+      {
+        key: "lisinopril",
+        name: "Lisinopril",
+        generic: "lisinopril",
+        type: "Generic",
+        defaultDosage: "10 mg",
+        form: "Tablet",
+        retailPrice: 54.00,
+        cashPrice: 7.00,
+        copays: { ppo: 20.00, hdhp: 35.00, medicare: 12.00, cash: 7.00 },
+        ndc: "0172-3759-60",
+        category: "bp",
+        fallback: {
+          purpose: "An ACE inhibitor used to treat high blood pressure, heart failure, and protect kidney function.",
+          howToTake: "Take once daily by mouth, with or without food, at the same time each day.",
+          warnings: "May cause a dry cough or dizziness. Combining with NSAIDs can raise blood pressure and stress the kidneys."
+        }
+      },
+      {
+        key: "metformin",
+        name: "Metformin",
+        generic: "metformin",
+        type: "Generic",
+        defaultDosage: "500 mg",
+        form: "Tablet",
+        retailPrice: 48.00,
+        cashPrice: 6.00,
+        copays: { ppo: 15.00, hdhp: 30.00, medicare: 10.00, cash: 6.00 },
+        ndc: "0591-2411-01",
+        category: "diabetes",
+        fallback: {
+          purpose: "Helps control high blood sugar levels in adults with type 2 diabetes.",
+          howToTake: "Take with meals to reduce stomach upset. Swallow extended-release tablets whole.",
+          warnings: "Avoid heavy alcohol use. Report unusual muscle pain, severe fatigue, or trouble breathing immediately."
+        }
+      }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 2. STATE & PERSISTENCE (localStorage)
+    // -------------------------------------------------------------------------
+    const CABINET_KEY = "rx_copilot_cabinet_v2";
+    const SCHEDULE_KEY = "rx_copilot_schedule_v2";
+    const MEDID_KEY = "rx_copilot_medid_v2";
+
+    let currentDrug = null;
+    let cabinet = loadJSON(CABINET_KEY, []);
+    let scheduleItems = loadJSON(SCHEDULE_KEY, [
+      { id: "s1", med: "Amlodipine 5mg", time: "08:00", notes: "With water", taken: false },
+      { id: "s2", med: "Lipitor / Atorvastatin 20mg", time: "20:00", notes: "Evening dose", taken: false }
+    ]);
+    let medId = loadJSON(MEDID_KEY, { name: "Alex Rivera", allergies: "Penicillin", contact: "(555) 234-5678" });
+    let isSpeaking = false;
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function saveJSON(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add("hidden"), 2400);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. INTERACTION CHECKER (Multi-Bottle)
+    // -------------------------------------------------------------------------
+    function checkInteraction(drugList) {
+      const names = drugList.map(d => `${d.name} ${d.generic}`.toLowerCase());
+      const hasBP = names.some(n =>
+        n.includes("amlodip") || n.includes("norvasc") || n.includes("lisinopril") || n.includes("losartan")
+      );
+      const hasNSAID = names.some(n =>
+        n.includes("naprox") || n.includes("aleve") || n.includes("ibuprofen") || n.includes("advil") || n.includes("motrin")
+      );
+      if (hasBP && hasNSAID) {
+        return "NSAIDs (like Naproxen, Advil, Motrin, Ibuprofen, or Aleve) may reduce the blood pressure–lowering effect of your blood pressure medication (Amlodipine / Norvasc / Lisinopril) and add kidney strain. Ask your pharmacist before combining them.";
+      }
+      return null;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. CABINET HELPERS
+    // -------------------------------------------------------------------------
+    function isInCabinet(drug) {
+      if (!drug) return false;
+      return cabinet.some(d => d.name.toLowerCase() === drug.name.toLowerCase());
+    }
+
+    function addToCabinet(drug) {
+      if (!drug || isInCabinet(drug)) return;
+      cabinet.push({ ...drug });
+      saveJSON(CABINET_KEY, cabinet);
+      updateCabinetPromptState();
+      renderCabinet();
+      showToast(`${drug.name} added to Medicine Cabinet`);
+    }
+
+    function removeFromCabinet(name) {
+      cabinet = cabinet.filter(d => d.name.toLowerCase() !== name.toLowerCase());
+      saveJSON(CABINET_KEY, cabinet);
+      updateCabinetPromptState();
+      renderCabinet();
+      showToast(`Removed ${name} from Cabinet`);
+    }
+
+    function updateCabinetPromptState() {
+      const promptCard = document.getElementById("addToCabinetPrompt");
+      const inBadge = document.getElementById("resInCabinetBadge");
+      const promptName = document.getElementById("promptDrugName");
+      if (!currentDrug) return;
+      if (isInCabinet(currentDrug)) {
+        promptCard.classList.add("hidden");
+        inBadge.classList.remove("hidden");
+      } else {
+        promptName.textContent = currentDrug.name;
+        promptCard.classList.remove("hidden");
+        inBadge.classList.add("hidden");
+      }
+    }
+
+    function renderCabinet() {
+      document.getElementById("headerCabinetCount").textContent = cabinet.length;
+      document.getElementById("cabinetModalCount").textContent = cabinet.length;
+
+      let totalMonthly = 0;
+      const listEl = document.getElementById("cabinetModalList");
+      if (cabinet.length === 0) {
+        listEl.innerHTML = `<div class="p-5 text-sm text-ios-secondary text-center">Your Medicine Cabinet is empty.<br/>Scan a bottle or tap <strong>+ Add to Cabinet</strong> to save it here.</div>`;
+      } else {
+        listEl.innerHTML = cabinet.map(d => {
+          const sav = Math.max(0, d.retailPrice - d.cashPrice);
+          totalMonthly += sav;
+          const safeName = d.name.replace(/'/g, "\\'");
+          return `
+            <div class="flex items-center justify-between px-4 py-3 hover:bg-ios-elevated/40 transition">
+              <button type="button" onclick="openSavedDrug('${safeName}')" class="text-left flex-1 min-w-0">
+                <p class="text-[14px] font-bold text-white truncate">${d.name} ${d.dosage}</p>
+                <p class="text-xs text-ios-secondary">${d.generic} • <span class="text-ios-green font-mono font-semibold">Save $${sav.toFixed(0)}/mo</span></p>
+              </button>
+              <button type="button" onclick="removeFromCabinet('${safeName}')" class="ml-3 px-2.5 py-1.5 rounded-lg bg-ios-elevated text-[11px] font-semibold text-ios-red hover:bg-ios-red/20 active:scale-95 transition shrink-0">
+                Remove
+              </button>
+            </div>
+          `;
+        }).join("");
+      }
+
+      document.getElementById("cabinetModalAnnualSavings").textContent = `$${(totalMonthly * 12).toFixed(0)} / yr`;
+
+      // Update Medical ID synced meds
+      const syncEl = document.getElementById("medIdCabinetSync");
+      syncEl.textContent = cabinet.length
+        ? cabinet.map(d => `${d.name} ${d.dosage} (${d.generic})`).join(", ")
+        : "No medications saved in cabinet yet.";
+
+      // Global & modal interaction banners
+      const alertMsg = checkInteraction(cabinet);
+      const globalBanner = document.getElementById("globalInteractionBanner");
+      const modalBanner = document.getElementById("cabinetModalInteractionBanner");
+      if (alertMsg) {
+        document.getElementById("globalInteractionText").textContent = alertMsg;
+        document.getElementById("cabinetModalInteractionText").textContent = alertMsg;
+        globalBanner.classList.remove("hidden");
+        modalBanner.classList.remove("hidden");
+      } else {
+        globalBanner.classList.add("hidden");
+        modalBanner.classList.add("hidden");
+      }
+
+      // Result-specific interaction banner (cabinet + currently viewed drug)
+      if (currentDrug) {
+        const combined = isInCabinet(currentDrug) ? cabinet : [...cabinet, currentDrug];
+        const resAlert = checkInteraction(combined);
+        const resBanner = document.getElementById("resultInteractionBanner");
+        if (resAlert) {
+          document.getElementById("resultInteractionText").textContent = resAlert;
+          resBanner.classList.remove("hidden");
+        } else {
+          resBanner.classList.add("hidden");
+        }
+      }
+    }
+
+    function openSavedDrug(name) {
+      const found = cabinet.find(d => d.name.toLowerCase() === name.toLowerCase());
+      if (found) {
+        document.getElementById("cabinetModal").classList.add("hidden");
+        switchTab("tabScan");
+        loadDrug(found);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. INSURANCE & PRICING CALCULATION
+    // -------------------------------------------------------------------------
+    function getSelectedInsurance() {
+      const val = document.getElementById("insuranceSelect").value;
+      const labels = {
+        ppo: "2026 Blue Cross Premier PPO Silver",
+        hdhp: "High-Deductible Health Plan",
+        medicare: "Medicare Part D",
+        cash: "Cash Only / No Insurance",
+        custom: "Custom Insurance Copay"
+      };
+      return { key: val, label: labels[val] || "Insurance Copay" };
+    }
+
+    function updatePricingUI(drug) {
+      const ins = getSelectedInsurance();
+      const copay = ins.key === "custom"
+        ? Math.max(0, parseFloat(document.getElementById("customCopayInput").value) || 0)
+        : (drug.copays[ins.key] ?? drug.retailPrice);
+
+      const monthlySavings = Math.max(0, drug.retailPrice - drug.cashPrice);
+      const annualSavings = monthlySavings * 12;
+
+      document.getElementById("priceRetail").textContent = `$${drug.retailPrice.toFixed(2)}`;
+      document.getElementById("priceInsLabel").textContent = ins.label;
+      document.getElementById("priceIns").textContent = `$${copay.toFixed(2)}`;
+      document.getElementById("priceCash").textContent = `$${drug.cashPrice.toFixed(2)}`;
+      document.getElementById("priceMonthlySavings").textContent = `$${monthlySavings.toFixed(2)}`;
+      document.getElementById("priceAnnualSavings").textContent = `$${annualSavings.toFixed(0)} / yr`;
+
+      // Cash Beats Insurance / Brand Switch Banner
+      const banner = document.getElementById("cashBeatsBanner");
+      const title = document.getElementById("cashBeatsTitle");
+      const desc = document.getElementById("cashBeatsDesc");
+
+      if (drug.type === "Brand" && drug.name.toLowerCase() !== drug.generic.toLowerCase()) {
+        banner.className = "rounded-2xl bg-ios-green/15 border border-ios-green/35 p-4 flex items-start gap-3";
+        title.className = "text-sm font-bold text-ios-green";
+        title.textContent = `Switch to Generic (${drug.generic}) & Skip Insurance`;
+        const vsIns = Math.max(0, copay - drug.cashPrice);
+        desc.textContent = `Brand ${drug.name} is ~$${drug.retailPrice.toFixed(0)}/mo retail. Generic ${drug.generic} cash price is ~$${drug.cashPrice.toFixed(2)} — saving $${vsIns.toFixed(2)} vs. your insurance copay ($${copay.toFixed(2)}).`;
+      } else if (drug.cashPrice < copay) {
+        banner.className = "rounded-2xl bg-ios-green/15 border border-ios-green/35 p-4 flex items-start gap-3";
+        title.className = "text-sm font-bold text-ios-green";
+        title.textContent = "Cash Beats Insurance on This Fill";
+        desc.textContent = `${drug.name} is already the generic. Paying the generic cash price ($${drug.cashPrice.toFixed(2)}) saves you $${(copay - drug.cashPrice).toFixed(2)} compared to your ${ins.label} ($${copay.toFixed(2)}).`;
+      } else {
+        banner.className = "rounded-2xl bg-ios-blue/15 border border-ios-blue/35 p-4 flex items-start gap-3";
+        title.className = "text-sm font-bold text-ios-blue";
+        title.textContent = "Already the Cheapest Option";
+        desc.textContent = `${drug.name} is already the generic (lowest-cost version) — no brand switch needed.`;
+      }
+
+      // Pharmacy Price Estimates
+      const pharmacies = [
+        { name: "Cost Plus Drugs", note: "Mail order • transparent cost + 15%", price: Math.max(4.5, +(drug.cashPrice * 0.85).toFixed(2)), lowest: true },
+        { name: "Costco", note: "No membership required for Rx", price: drug.cashPrice },
+        { name: "Walmart", note: "Standard 30-day generic pricing", price: +(drug.cashPrice * 1.15).toFixed(2) },
+        { name: "Walgreens", note: "With free discount card est.", price: +(drug.cashPrice * 1.45).toFixed(2) },
+        { name: "CVS", note: "Standard retail cash est.", price: +(drug.cashPrice * 1.60).toFixed(2) }
+      ];
+
+      document.getElementById("pharmacyList").innerHTML = pharmacies.map(p => `
+        <div class="flex items-center justify-between px-4 py-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-semibold text-white">${p.name}</span>
+              ${p.lowest ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-ios-green/20 text-ios-green">Lowest</span>` : ""}
+            </div>
+            <p class="text-[11px] text-ios-secondary">${p.note}</p>
+          </div>
+          <span class="font-mono text-sm font-bold tabular-nums ${p.lowest ? 'text-ios-green' : 'text-white'}">~$${p.price.toFixed(2)}</span>
+        </div>
+      `).join("");
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. OPENFDA LIVE FETCH (with graceful offline fallback)
+    // -------------------------------------------------------------------------
+    async function fetchOpenFDA(drug) {
+      const badge = document.getElementById("fdaSourceBadge");
+      const purposeEl = document.getElementById("fdaPurpose");
+      const howEl = document.getElementById("fdaHowToTake");
+      const warnEl = document.getElementById("fdaWarnings");
+
+      // Show fallback immediately while fetching
+      badge.textContent = "Checking openFDA…";
+      badge.className = "text-[10px] font-medium text-ios-secondary";
+      purposeEl.textContent = drug.fallback.purpose;
+      howEl.textContent = drug.fallback.howToTake;
+      warnEl.textContent = drug.fallback.warnings;
+
+      try {
+        const q = encodeURIComponent(`openfda.generic_name:"${drug.generic}"`);
+        const res = await fetch(`https://api.fda.gov/drug/label.json?search=${q}&limit=1`);
+        if (!res.ok) throw new Error("FDA unavailable");
+        const data = await res.json();
+        const label = data?.results?.[0];
+        if (label) {
+          const clean = (arr) => arr && arr[0] ? arr[0].replace(/\s+/g, " ").trim().slice(0, 320) + (arr[0].length > 320 ? "…" : "") : null;
+          const p = clean(label.indications_and_usage) || clean(label.purpose);
+          const h = clean(label.dosage_and_administration);
+          const w = clean(label.warnings) || clean(label.boxed_warning) || clean(label.warnings_and_cautions);
+          if (p) purposeEl.textContent = p;
+          if (h) howEl.textContent = h;
+          if (w) warnEl.textContent = w;
+          badge.textContent = "● Live openFDA";
+          badge.className = "text-[10px] font-semibold text-ios-green";
+        } else {
+          badge.textContent = "Plain-English Summary";
+        }
+      } catch (e) {
+        badge.textContent = "Plain-English Summary (offline fallback)";
+        badge.className = "text-[10px] font-medium text-ios-amber";
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. LOAD DRUG INTO RESULTS PANEL
+    // -------------------------------------------------------------------------
+    function loadDrug(drug) {
+      currentDrug = drug;
+      stopSpeech();
+
+      document.getElementById("scanHomePanel").classList.add("hidden");
+      document.getElementById("resultsPanel").classList.remove("hidden");
+
+      const typeBadge = document.getElementById("resBadgeType");
+      typeBadge.textContent = drug.type;
+      typeBadge.className = drug.type === "Brand"
+        ? "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ios-amber/20 text-ios-amber"
+        : "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ios-blue/20 text-ios-blue";
+
+      document.getElementById("resDrugName").textContent = drug.name;
+      document.getElementById("resDrugMeta").textContent = `${drug.dosage} • ${drug.form} • Generic: ${drug.generic}`;
+
+      updateCabinetPromptState();
+      updatePricingUI(drug);
+      renderCabinet();
+      fetchOpenFDA(drug);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. TESSERACT.JS CLIENT-SIDE OCR WITH CONTRAST & MIRRORING FALLBACK
+    // -------------------------------------------------------------------------
+    function preprocessImage(img, { invert = false, mirror = false } = {}) {
+      const canvas = document.createElement("canvas");
+      const maxW = 1400;
+      const scale = img.width > maxW ? maxW / img.width : 1;
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d");
+
+      ctx.save();
+      if (mirror) {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      // Grayscale + contrast boost
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imgData.data;
+      const contrast = 1.45;
+      for (let i = 0; i < d.length; i += 4) {
+        let gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        gray = (gray - 128) * contrast + 128;
+        if (invert) gray = 255 - gray;
+        gray = Math.max(0, Math.min(255, gray));
+        d[i] = d[i + 1] = d[i + 2] = gray;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
+    }
+
+    function matchDrugFromText(rawText) {
+      const normalized = rawText.toLowerCase().replace(/[^a-z0-9\s]/g, " ");
+      // Match strictly in dictionary order so Brand names ALWAYS beat generic names
+      for (const entry of DRUG_DICTIONARY) {
+        if (normalized.includes(entry.key)) {
+          // Detect dosage (e.g., 5 mg, 20mg, 500 mg)
+          const doseMatch = normalized.match(/\b(\d{1,4})\s*mg\b/);
+          const detectedDosage = doseMatch ? `${doseMatch[1]} mg` : entry.defaultDosage;
+          return { ...entry, dosage: detectedDosage };
+        }
+      }
+      return null;
+    }
+
+    async function handleImageFile(file) {
+      if (!file) return;
+      const errorBox = document.getElementById("ocrErrorBox");
+      const progressBox = document.getElementById("ocrProgressBox");
+      const statusLabel = document.getElementById("ocrStatusLabel");
+      const percentLabel = document.getElementById("ocrPercentLabel");
+      const progressBar = document.getElementById("ocrProgressBar");
+
+      errorBox.classList.add("hidden");
+      progressBox.classList.remove("hidden");
+      statusLabel.textContent = "Loading image…";
+      percentLabel.textContent = "5%";
+      progressBar.style.width = "5%";
+
+      const objectUrl = URL.createObjectURL(file);
+      document.getElementById("ocrPreviewImg").src = objectUrl;
+
+      const img = new Image();
+      img.onload = async () => {
+        try {
+          const passes = [
+            { label: "Scanning label (grayscale boost)…", opts: { invert: false, mirror: false } },
+            { label: "Retrying inverted contrast…", opts: { invert: true, mirror: false } },
+            { label: "Retrying mirrored image…", opts: { invert: false, mirror: true } }
+          ];
+
+          let matched = null;
+          let lastText = "";
+
+          for (const pass of passes) {
+            statusLabel.textContent = pass.label;
+            const canvas = preprocessImage(img, pass.opts);
+            const result = await Tesseract.recognize(canvas, "eng", {
+              logger: (m) => {
+                if (m.status === "recognizing text" && typeof m.progress === "number") {
+                  const pct = Math.round(m.progress * 100);
+                  percentLabel.textContent = `${pct}%`;
+                  progressBar.style.width = `${pct}%`;
+                }
+              }
+            });
+            lastText = result?.data?.text || "";
+            matched = matchDrugFromText(lastText);
+            if (matched) break;
+          }
+
+          progressBox.classList.add("hidden");
+          if (matched) {
+            showToast(`Detected: ${matched.name} (${matched.type})`);
+            loadDrug(matched);
+          } else {
+            document.getElementById("ocrRawTextPreview").textContent = lastText.trim()
+              ? `OCR saw: "${lastText.trim().slice(0, 140)}"`
+              : "No readable text detected.";
+            errorBox.classList.remove("hidden");
+          }
+        } catch (err) {
+          progressBox.classList.add("hidden");
+          document.getElementById("ocrRawTextPreview").textContent = "OCR error — try one of the quick-demo presets below.";
+          errorBox.classList.remove("hidden");
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      };
+      img.src = objectUrl;
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. READ ALOUD (Web Speech API)
+    // -------------------------------------------------------------------------
+    function stopSpeech() {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      isSpeaking = false;
+      document.getElementById("readAloudText").textContent = "Read Aloud";
+    }
+
+    function toggleReadAloud() {
+      if (!("speechSynthesis" in window) || !currentDrug) {
+        showToast("Read Aloud not supported in this browser");
+        return;
+      }
+      if (isSpeaking) {
+        stopSpeech();
+        return;
+      }
+      const savings = document.getElementById("cashBeatsDesc").textContent;
+      const purpose = document.getElementById("fdaPurpose").textContent;
+      const interaction = document.getElementById("resultInteractionBanner").classList.contains("hidden")
+        ? ""
+        : " Warning: " + document.getElementById("resultInteractionText").textContent;
+
+      const text = `${currentDrug.name}, ${currentDrug.dosage}, ${currentDrug.type}. ${savings} Purpose: ${purpose}.${interaction}`;
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 0.96;
+      utter.onend = () => stopSpeech();
+      isSpeaking = true;
+      document.getElementById("readAloudText").textContent = "Stop";
+      window.speechSynthesis.speak(utter);
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. SCHEDULE & MEDICAL ID
+    // -------------------------------------------------------------------------
+    function renderSchedule() {
+      const container = document.getElementById("scheduleList");
+      if (scheduleItems.length === 0) {
+        container.innerHTML = `<div class="p-5 text-sm text-ios-secondary text-center">No doses scheduled yet. Tap <strong>+ Add Dose</strong> to create one.</div>`;
+        return;
+      }
+      container.innerHTML = scheduleItems.map(item => `
+        <div class="flex items-center justify-between px-4 py-3.5">
+          <button type="button" onclick="toggleDose('${item.id}')" class="flex items-center gap-3 text-left flex-1 min-w-0">
+            <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${item.taken ? 'bg-ios-green border-ios-green text-black' : 'border-ios-separator'}">
+              ${item.taken ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>` : ""}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold ${item.taken ? 'line-through text-ios-secondary' : 'text-white'} truncate">${item.med}</p>
+              <p class="text-xs text-ios-secondary">${item.time} • ${item.notes || "Daily dose"}</p>
+            </div>
+          </button>
+          <button type="button" onclick="deleteDose('${item.id}')" class="ml-3 text-xs font-semibold text-ios-red hover:opacity-80">Delete</button>
+        </div>
+      `).join("");
+    }
+
+    function toggleDose(id) {
+      scheduleItems = scheduleItems.map(i => i.id === id ? { ...i, taken: !i.taken } : i);
+      saveJSON(SCHEDULE_KEY, scheduleItems);
+      renderSchedule();
+    }
+
+    function deleteDose(id) {
+      scheduleItems = scheduleItems.filter(i => i.id !== id);
+      saveJSON(SCHEDULE_KEY, scheduleItems);
+      renderSchedule();
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. TAB SWITCHING
+    // -------------------------------------------------------------------------
+    function switchTab(tabId) {
+      ["tabScan", "tabSchedule", "tabMedicalId"].forEach(id => {
+        document.getElementById(id).classList.toggle("hidden", id !== tabId);
+      });
+      document.querySelectorAll(".nav-tab").forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.classList.toggle("text-ios-blue", active);
+        btn.classList.toggle("text-ios-secondary", !active);
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. EVENT LISTENERS
+    // -------------------------------------------------------------------------
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("brandHomeBtn").addEventListener("click", () => {
+      switchTab("tabScan");
+      document.getElementById("resultsPanel").classList.add("hidden");
+      document.getElementById("scanHomePanel").classList.remove("hidden");
+      stopSpeech();
+    });
+
+    // Drop zone & file input
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    document.getElementById("choosePhotoBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("border-ios-blue", "bg-ios-blue/5");
+    });
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("border-ios-blue", "bg-ios-blue/5");
+    });
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("border-ios-blue", "bg-ios-blue/5");
+      if (e.dataTransfer.files?.[0]) handleImageFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files?.[0]) handleImageFile(e.target.files[0]);
+      fileInput.value = "";
+    });
+
+    // Insurance selector
+    document.getElementById("insuranceSelect").addEventListener("change", (e) => {
+      document.getElementById("customCopayWrap").classList.toggle("hidden", e.target.value !== "custom");
+      if (currentDrug) updatePricingUI(currentDrug);
+    });
+    document.getElementById("customCopayInput").addEventListener("input", () => {
+      if (currentDrug) updatePricingUI(currentDrug);
+    });
+
+    // Quick-Demo presets
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const entry = DRUG_DICTIONARY.find(d => d.key === btn.dataset.preset);
+        if (entry) loadDrug({ ...entry, dosage: entry.defaultDosage });
+      });
+    });
+
+    // Back / Scan Another
+    document.getElementById("backToScanBtn").addEventListener("click", () => {
+      document.getElementById("resultsPanel").classList.add("hidden");
+      document.getElementById("scanHomePanel").classList.remove("hidden");
+      stopSpeech();
+    });
+    document.getElementById("scanAnotherBtn").addEventListener("click", () => {
+      document.getElementById("resultsPanel").classList.add("hidden");
+      document.getElementById("scanHomePanel").classList.remove("hidden");
+      stopSpeech();
+    });
+
+    // Add to Cabinet prompt
+    document.getElementById("promptAddCabinetBtn").addEventListener("click", () => {
+      if (currentDrug) addToCabinet(currentDrug);
+    });
+    document.getElementById("promptDismissCabinetBtn").addEventListener("click", () => {
+      document.getElementById("addToCabinetPrompt").classList.add("hidden");
+    });
+
+    // Cabinet modal
+    document.getElementById("headerCabinetBtn").addEventListener("click", () => {
+      renderCabinet();
+      document.getElementById("cabinetModal").classList.remove("hidden");
+    });
+    document.getElementById("closeCabinetModalBtn").addEventListener("click", () => {
+      document.getElementById("cabinetModal").classList.add("hidden");
+    });
+    document.getElementById("clearCabinetBtn").addEventListener("click", () => {
+      cabinet = [];
+      saveJSON(CABINET_KEY, cabinet);
+      updateCabinetPromptState();
+      renderCabinet();
+      showToast("Medicine Cabinet cleared");
+    });
+
+    // Read Aloud
+    document.getElementById("readAloudBtn").addEventListener("click", toggleReadAloud);
+
+    // Show Pharmacist Card modal
+    document.getElementById("openPharmacistBtn").addEventListener("click", () => {
+      if (!currentDrug) return;
+      document.getElementById("pharmRequestText").textContent = currentDrug.type === "Brand"
+        ? `Please check the cash price for generic ${currentDrug.generic} ${currentDrug.dosage} instead of brand ${currentDrug.name}.`
+        : `Please check the cash price for generic ${currentDrug.generic} ${currentDrug.dosage} before running insurance.`;
+      document.getElementById("pharmGeneric").textContent = currentDrug.generic;
+      document.getElementById("pharmPrice").textContent = `~$${currentDrug.cashPrice.toFixed(2)} / 30d`;
+      document.getElementById("pharmNdc").textContent = currentDrug.ndc;
+      document.getElementById("pharmQty").textContent = `${currentDrug.form} • 30 Supply`;
+      document.getElementById("pharmBarcodeText").textContent = `RX-COPILOT-${currentDrug.ndc.replace(/-/g, "")}`;
+      document.getElementById("pharmacistModal").classList.remove("hidden");
+    });
+    document.getElementById("closePharmacistBtn").addEventListener("click", () => {
+      document.getElementById("pharmacistModal").classList.add("hidden");
+    });
+
+    // Message Doctor Script modal
+    document.getElementById("openDoctorBtn").addEventListener("click", () => {
+      if (!currentDrug) return;
+      const script = currentDrug.type === "Brand"
+        ? `Hi Dr.,\n\nI was recently prescribed ${currentDrug.name} (${currentDrug.dosage}). At the pharmacy counter, the brand version is around $${currentDrug.retailPrice.toFixed(0)}/month, while the FDA-equivalent generic (${currentDrug.generic}) is available for around $${currentDrug.cashPrice.toFixed(2)} cash.\n\nIf clinically appropriate, could you please send an updated prescription for generic ${currentDrug.generic} ${currentDrug.dosage}?\n\nThank you!`
+        : `Hi Dr.,\n\nI have a quick question about my prescription for ${currentDrug.name} ${currentDrug.dosage}. Could we confirm the lowest-cost generic option and check if there are any interactions with my other medications?\n\nThank you!`;
+      document.getElementById("doctorScriptText").value = script;
+      document.getElementById("doctorModal").classList.remove("hidden");
+    });
+    document.getElementById("closeDoctorBtn").addEventListener("click", () => {
+      document.getElementById("doctorModal").classList.add("hidden");
+    });
+    document.getElementById("copyDoctorScriptBtn").addEventListener("click", () => {
+      const ta = document.getElementById("doctorScriptText");
+      ta.select();
+      document.execCommand("copy");
+      showToast("Message copied to clipboard!");
+    });
+
+    // Schedule events
+    document.getElementById("openAddScheduleBtn").addEventListener("click", () => {
+      document.getElementById("addScheduleForm").classList.remove("hidden");
+    });
+    document.getElementById("cancelScheduleBtn").addEventListener("click", () => {
+      document.getElementById("addScheduleForm").classList.add("hidden");
+    });
+    document.getElementById("saveScheduleBtn").addEventListener("click", () => {
+      const med = document.getElementById("schedMedName").value.trim();
+      const time = document.getElementById("schedTime").value || "08:00";
+      const notes = document.getElementById("schedNotes").value.trim();
+      if (!med) return;
+      scheduleItems.push({ id: "s" + Date.now(), med, time, notes, taken: false });
+      saveJSON(SCHEDULE_KEY, scheduleItems);
+      document.getElementById("schedMedName").value = "";
+      document.getElementById("schedNotes").value = "";
+      document.getElementById("addScheduleForm").classList.add("hidden");
+      renderSchedule();
+      showToast("Dose added to schedule");
+    });
+
+    // Medical ID init & save
+    document.getElementById("medIdName").value = medId.name;
+    document.getElementById("medIdNamePreview").textContent = medId.name;
+    document.getElementById("medIdAllergies").value = medId.allergies;
+    document.getElementById("medIdContact").value = medId.contact;
+    document.getElementById("saveMedIdBtn").addEventListener("click", () => {
+      medId = {
+        name: document.getElementById("medIdName").value.trim() || "Patient",
+        allergies: document.getElementById("medIdAllergies").value.trim() || "None listed",
+        contact: document.getElementById("medIdContact").value.trim() || "None listed"
+      };
+      document.getElementById("medIdNamePreview").textContent = medId.name;
+      saveJSON(MEDID_KEY, medId);
+      showToast("Medical ID saved locally");
+    });
+
+    // Initial render
+    renderCabinet();
+    renderSchedule();
+  </script>
+</body>
+</html>
